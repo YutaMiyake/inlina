@@ -20,5 +20,10 @@ let package = Package(
             ],
             path: "inlina"
         ),
+        .testTarget(
+            name: "inlinaTests",
+            dependencies: ["inlina"],
+            path: "Tests/inlinaTests"
+        ),
     ]
 )

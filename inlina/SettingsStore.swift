@@ -55,6 +55,7 @@ final class SettingsStore: ObservableObject {
     static let shared = SettingsStore()
 
     private let defaults = UserDefaults.standard
+    private let keychain = KeychainStore(service: "com.inlina.app")
 
     private enum Keys {
         static let apiKey = "inlina_apiKey"
@@ -67,7 +68,7 @@ final class SettingsStore: ObservableObject {
     // MARK: - Published Properties
 
     @Published var apiKey: String {
-        didSet { defaults.set(apiKey, forKey: Keys.apiKey) }
+        didSet { keychain.write(apiKey, for: Keys.apiKey) }
     }
 
     @Published var provider: AIProvider {
@@ -104,10 +105,21 @@ final class SettingsStore: ObservableObject {
         return trimmed.isEmpty ? provider.defaultBaseURL : trimmed
     }
 
+    /// Moves a plaintext key left in UserDefaults by older builds into the Keychain.
+    static func migrateAPIKey(defaults: UserDefaults, keychain: KeychainStore, key: String) -> String {
+        guard let legacy = defaults.string(forKey: key) else {
+            return keychain.read(key) ?? ""
+        }
+        if legacy.isEmpty || keychain.write(legacy, for: key) {
+            defaults.removeObject(forKey: key)
+        }
+        return legacy.isEmpty ? (keychain.read(key) ?? "") : legacy
+    }
+
     // MARK: - Init
 
     private init() {
-        self.apiKey = defaults.string(forKey: Keys.apiKey) ?? ""
+        self.apiKey = Self.migrateAPIKey(defaults: defaults, keychain: keychain, key: Keys.apiKey)
 
         if let rawProvider = defaults.string(forKey: Keys.provider),
            let stored = AIProvider(rawValue: rawProvider) {

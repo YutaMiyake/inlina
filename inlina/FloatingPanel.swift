@@ -39,23 +39,34 @@ final class FloatingPanel: NSPanel {
         )
 
         let hostingController = NSHostingController(rootView: panelView)
+        hostingController.sizingOptions = [.preferredContentSize]
         hostingController.view.wantsLayer = true
-        hostingController.view.layer?.cornerRadius = 14
+        hostingController.view.layer?.cornerRadius = Theme.Radius.lg
         hostingController.view.layer?.cornerCurve = .continuous
         hostingController.view.layer?.masksToBounds = true
         contentViewController = hostingController
+        setContentSize(hostingController.view.fittingSize)
+    }
+
+    /// Content-driven resizes keep the top edge in place so the panel grows away from the cursor, not over it.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        var rect = frameRect
+        if isVisible, rect.origin == frame.origin, rect.height != frame.height {
+            rect.origin.y = frame.maxY - rect.height
+            if let visible = screen?.visibleFrame, rect.minY < visible.minY {
+                rect.origin.y = visible.minY
+            }
+        }
+        super.setFrame(rect, display: flag)
     }
 
     // MARK: - Presentation
 
     func show() {
-        // Position near the mouse cursor
         let mouseLocation = NSEvent.mouseLocation
-        let origin = NSPoint(
-            x: mouseLocation.x - frame.width / 2,
-            y: mouseLocation.y - frame.height - 8
-        )
-        setFrameOrigin(origin)
+        let screen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: frame.size)
+        setFrameOrigin(Self.origin(near: mouseLocation, size: frame.size, in: visible))
 
         // Text is already captured, so it's safe to activate and take focus
         // for keyboard input in the text field.
@@ -76,6 +87,17 @@ final class FloatingPanel: NSPanel {
             }
             return event
         }
+    }
+
+    /// Below the cursor by default; flips above when there's no room below, then clamps into `visible`.
+    static func origin(near mouse: NSPoint, size: NSSize, in visible: NSRect, gap: CGFloat = 8) -> NSPoint {
+        var y = mouse.y - size.height - gap
+        if y < visible.minY {
+            y = mouse.y + gap
+        }
+        let x = min(max(mouse.x - size.width / 2, visible.minX), visible.maxX - size.width)
+        y = min(max(y, visible.minY), visible.maxY - size.height)
+        return NSPoint(x: x, y: y)
     }
 
     func dismiss() {

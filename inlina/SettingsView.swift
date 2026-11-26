@@ -1,33 +1,255 @@
 import SwiftUI
 import KeyboardShortcuts
 import ApplicationServices
+import ServiceManagement
+
+private enum SettingsTab: String, CaseIterable, Identifiable {
+    case general = "General"
+    case shortcuts = "Shortcuts"
+    case prompts = "Prompts"
+    case about = "About"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .shortcuts: return "command"
+        case .prompts: return "text.bubble"
+        case .about: return "info.circle"
+        }
+    }
+}
 
 struct SettingsView: View {
+    @State private var selectedTab: SettingsTab = .general
+    @State private var hoveredTab: SettingsTab?
+
     var body: some View {
-        TabView {
-            GeneralSettingsTab()
-                .tabItem {
-                    Label("General", systemImage: "gear")
-                }
+        HStack(spacing: 0) {
+            sidebar
 
-            ShortcutsSettingsTab()
-                .tabItem {
-                    Label("Shortcuts", systemImage: "keyboard")
-                }
+            Rectangle()
+                .fill(Theme.Colors.cardBorder)
+                .frame(width: 1)
 
-            PromptsSettingsTab()
-                .tabItem {
-                    Label("Prompts", systemImage: "text.bubble")
-                }
-
-            AboutSettingsTab()
-                .tabItem {
-                    Label("About", systemImage: "info.circle")
-                }
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(width: 500, height: 400)
+        .frame(width: 720, height: 520)
+        .background(Theme.Colors.background)
+        .windowBackground(Theme.Colors.background)
         .onDisappear {
             NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("inlina")
+                    .font(Theme.Typography.brand(15))
+                    .tracking(0.5)
+                    .foregroundColor(Theme.Colors.textPrimary)
+                Text("SETTINGS")
+                    .font(Theme.Typography.allCaps(9))
+                    .tracking(1)
+                    .foregroundColor(Theme.Colors.textTertiary)
+            }
+            .padding(.horizontal, Theme.Spacing.xl)
+            .padding(.top, Theme.Spacing.lg)
+            .padding(.bottom, Theme.Spacing.xl)
+
+            VStack(spacing: 2) {
+                ForEach(SettingsTab.allCases) { tab in
+                    sidebarItem(tab)
+                }
+            }
+
+            Spacer()
+
+            Text("v\(AppInfo.version)")
+                .font(Theme.Typography.mono(9))
+                .foregroundColor(Theme.Colors.textTertiary)
+                .padding(.horizontal, Theme.Spacing.xl)
+                .padding(.bottom, Theme.Spacing.md)
+        }
+        .frame(width: 190)
+    }
+
+    private func sidebarItem(_ tab: SettingsTab) -> some View {
+        let isSelected = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            HStack(spacing: Theme.Spacing.md) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 12))
+                    .foregroundColor(isSelected ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
+                    .frame(width: 16)
+                Text(tab.rawValue)
+                    .font(Theme.Typography.body())
+                    .fontWeight(isSelected ? .medium : .regular)
+                    .foregroundColor(isSelected ? Theme.Colors.textPrimary : Theme.Colors.textSecondary)
+            }
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.vertical, Theme.Spacing.sm + 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.sm)
+                    .fill(isSelected
+                        ? Theme.Colors.surfaceContainerLow
+                        : hoveredTab == tab ? Theme.Colors.surfaceContainerLow.opacity(0.5) : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered in
+            withAnimation(Theme.Motion.quick) {
+                hoveredTab = isHovered ? tab : (hoveredTab == tab ? nil : hoveredTab)
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.md)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selectedTab {
+        case .general: GeneralSettingsTab()
+        case .shortcuts: ShortcutsSettingsTab()
+        case .prompts: PromptsSettingsTab()
+        case .about: AboutSettingsTab()
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func windowBackground(_ color: Color) -> some View {
+        if #available(macOS 15.0, *) {
+            containerBackground(color, for: .window)
+        } else {
+            self
+        }
+    }
+}
+
+private enum AppInfo {
+    static var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    }
+}
+
+// MARK: - Building blocks
+
+private struct PageTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 22, design: .rounded).weight(.light))
+            .foregroundColor(Theme.Colors.textPrimary)
+    }
+}
+
+private struct SectionHeader: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typography.allCaps())
+            .tracking(1)
+            .foregroundColor(Theme.Colors.textTertiary)
+            .padding(.top, Theme.Spacing.sm)
+    }
+}
+
+private struct SettingsRow<Accessory: View>: View {
+    let title: String
+    var subtitle: String?
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Theme.Spacing.lg) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(title)
+                    .font(Theme.Typography.body(13))
+                    .foregroundColor(Theme.Colors.textPrimary)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(Theme.Typography.caption(11))
+                        .foregroundColor(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Theme.Spacing.lg)
+            accessory()
+        }
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.vertical, Theme.Spacing.md)
+    }
+}
+
+private struct RowDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Theme.Colors.cardBorder)
+            .frame(height: 1)
+            .padding(.horizontal, Theme.Spacing.lg)
+    }
+}
+
+private struct StatusBadge: View {
+    let text: String
+    let isGood: Bool
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typography.mono(10))
+            .foregroundColor(isGood ? Theme.Colors.statusGood : Theme.Colors.error)
+    }
+}
+
+/// A plain text field sitting in a trough, sized for the right-hand side of a settings row.
+private struct TroughField: View {
+    let placeholder: String
+    @Binding var text: String
+    var isSecure = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Group {
+            if isSecure {
+                SecureField(placeholder, text: $text)
+            } else {
+                TextField(placeholder, text: $text)
+                    .disableAutocorrection(true)
+            }
+        }
+        .textFieldStyle(.plain)
+        .font(Theme.Typography.body(12))
+        .foregroundColor(Theme.Colors.textPrimary)
+        .focused($isFocused)
+        .padding(.horizontal, Theme.Spacing.sm + 2)
+        .padding(.vertical, Theme.Spacing.xs + 2)
+        .frame(width: 280)
+        .trough(focused: isFocused)
+    }
+}
+
+private struct SettingsPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                PageTitle(text: title)
+                    .padding(.bottom, Theme.Spacing.sm)
+                content()
+            }
+            .padding(Theme.Spacing.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -40,6 +262,8 @@ private struct GeneralSettingsTab: View {
     @State private var connectionTestResult: ConnectionTestResult?
     @State private var isTesting = false
     @State private var isAccessibilityTrusted = AXIsProcessTrusted()
+    @State private var isLaunchAtLoginEnabled = SMAppService.mainApp.status == .enabled
+    @State private var launchAtLoginError: String?
 
     private enum ConnectionTestResult {
         case success
@@ -47,100 +271,125 @@ private struct GeneralSettingsTab: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Picker("AI Provider", selection: $settings.provider) {
-                    ForEach(AIProvider.allCases) { provider in
-                        Text(provider.displayName).tag(provider)
+        SettingsPage(title: "General") {
+            SectionHeader(text: "AI PROVIDER")
+            VStack(spacing: 0) {
+                SettingsRow(title: "Provider") {
+                    Picker("", selection: $settings.provider) {
+                        ForEach(AIProvider.allCases) { provider in
+                            Text(provider.displayName).tag(provider)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 280, alignment: .trailing)
                 }
-
-                SecureField("API Key", text: $settings.apiKey)
-
-                TextField("Model", text: $settings.model)
-                    .disableAutocorrection(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField(
-                        "Custom API Base URL",
-                        text: $settings.baseURL,
-                        prompt: Text(settings.provider.defaultBaseURL)
-                    )
-                    .disableAutocorrection(true)
-
-                    Text("Leave empty to use default. Set custom URL for proxies, Azure OpenAI, local LLMs, etc.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                RowDivider()
+                SettingsRow(title: "API key", subtitle: "Stored in the Keychain") {
+                    TroughField(placeholder: "sk-…", text: $settings.apiKey, isSecure: true)
                 }
-            }
-
-            Section("Permissions") {
-                HStack {
-                    if isAccessibilityTrusted {
-                        Label("Accessibility permission granted", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                            .font(.caption)
-                    } else {
-                        Label("Accessibility permission required", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.caption)
-                    }
-
-                    Spacer()
-
-                    Button("Request Permission") {
-                        requestAccessibilityPermission()
-                    }
-                    .disabled(isAccessibilityTrusted)
+                RowDivider()
+                SettingsRow(title: "Model") {
+                    TroughField(placeholder: settings.provider.defaultModel, text: $settings.model)
                 }
-
-                Text("Required to read the selected text and paste the result. If it stops working after an update, remove inlina from the Accessibility list and add it again.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                HStack {
-                    Button(action: testConnection) {
+                RowDivider()
+                SettingsRow(title: "Base URL", subtitle: "Empty uses the default. Set it for LiteLLM, Azure OpenAI or a local LLM.") {
+                    TroughField(placeholder: settings.provider.defaultBaseURL, text: $settings.baseURL)
+                }
+                RowDivider()
+                SettingsRow(title: "Connection", subtitle: connectionSubtitle) {
+                    HStack(spacing: Theme.Spacing.sm) {
                         if isTesting {
-                            ProgressView()
-                                .controlSize(.small)
-                                .padding(.trailing, 2)
+                            ProgressView().controlSize(.small)
+                        } else if let connectionTestResult {
+                            switch connectionTestResult {
+                            case .success: StatusBadge(text: "ok", isGood: true)
+                            case .failure: StatusBadge(text: "failed", isGood: false)
+                            }
                         }
-                        Text(isTesting ? "Testing..." : "Test Connection")
-                    }
-                    .disabled(settings.apiKey.isEmpty || isTesting)
-
-                    if let result = connectionTestResult {
-                        switch result {
-                        case .success:
-                            Label("Connection successful", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                                .font(.caption)
-                        case .failure(let message):
-                            Label(message, systemImage: "xmark.circle.fill")
-                                .foregroundStyle(.red)
-                                .font(.caption)
-                                .lineLimit(2)
-                        }
+                        Button("Test", action: testConnection)
+                            .buttonStyle(OutlineButtonStyle())
+                            .disabled(settings.apiKey.isEmpty || isTesting)
                     }
                 }
             }
+            .card()
+
+            SectionHeader(text: "SYSTEM")
+            VStack(spacing: 0) {
+                SettingsRow(title: "Launch at login", subtitle: launchAtLoginError) {
+                    Toggle("", isOn: launchAtLoginBinding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                RowDivider()
+                SettingsRow(
+                    title: "Accessibility",
+                    subtitle: "Reads the selected text and writes the result back."
+                ) {
+                    HStack(spacing: Theme.Spacing.md) {
+                        if !isAccessibilityTrusted {
+                            Button("Request", action: requestAccessibilityPermission)
+                                .buttonStyle(OutlineButtonStyle())
+                            Button("Open System Settings", action: openAccessibilitySettings)
+                                .buttonStyle(.plain)
+                                .font(Theme.Typography.label())
+                                .foregroundColor(Theme.Colors.textSecondary)
+                        }
+                        StatusBadge(text: isAccessibilityTrusted ? "granted" : "not granted", isGood: isAccessibilityTrusted)
+                    }
+                }
+            }
+            .card()
         }
-        .formStyle(.grouped)
-        .padding()
         .task {
             // Poll while the tab is visible; the view re-renders on change.
             while !Task.isCancelled {
                 isAccessibilityTrusted = AXIsProcessTrusted()
+                isLaunchAtLoginEnabled = SMAppService.mainApp.status == .enabled
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
     }
 
+    private var connectionSubtitle: String {
+        if case .failure(let message) = connectionTestResult {
+            return message
+        }
+        return "Sends a one-token request with the settings above."
+    }
+
+    // The system owns this state (it can also be changed in System Settings > Login Items),
+    // so read it from SMAppService instead of persisting our own copy.
+    private var launchAtLoginBinding: Binding<Bool> {
+        Binding(
+            get: { isLaunchAtLoginEnabled },
+            set: { newValue in
+                do {
+                    if newValue {
+                        try SMAppService.mainApp.register()
+                    } else {
+                        try SMAppService.mainApp.unregister()
+                    }
+                    launchAtLoginError = nil
+                } catch {
+                    launchAtLoginError = error.localizedDescription
+                }
+                isLaunchAtLoginEnabled = SMAppService.mainApp.status == .enabled
+            }
+        )
+    }
+
     private func requestAccessibilityPermission() {
         let options = [kAXTrustedCheckOptionPrompt.takeRetainedValue() as String: true] as CFDictionary
         isAccessibilityTrusted = AXIsProcessTrustedWithOptions(options)
+    }
+
+    private func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private func testConnection() {
@@ -252,19 +501,43 @@ private struct GeneralSettingsTab: View {
 
 private struct ShortcutsSettingsTab: View {
     var body: some View {
-        Form {
-            Section {
-                KeyboardShortcuts.Recorder("Activate inlina:", name: .activateInlina)
+        SettingsPage(title: "Shortcuts") {
+            VStack(spacing: 0) {
+                SettingsRow(
+                    title: "Open inlina",
+                    subtitle: "Select text in any app, then press this to open the panel."
+                ) {
+                    KeyboardShortcuts.Recorder(for: .activateInlina)
+                }
             }
+            .card()
 
-            Section {
-                Text("Use this keyboard shortcut to activate inlina from any application. Select text first, then press the shortcut to bring up the action panel.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            SectionHeader(text: "IN THE PANEL")
+            VStack(spacing: 0) {
+                keyRow("Choose a prompt", keys: "↑ ↓")
+                RowDivider()
+                keyRow("Run the highlighted prompt", keys: "↩")
+                RowDivider()
+                keyRow("Replace the selection with the result", keys: "⌘ ↩")
+                RowDivider()
+                keyRow("Close", keys: "esc")
             }
+            .card()
         }
-        .formStyle(.grouped)
-        .padding()
+    }
+
+    private func keyRow(_ title: String, keys: String) -> some View {
+        SettingsRow(title: title) {
+            Text(keys)
+                .font(Theme.Typography.mono(11))
+                .foregroundColor(Theme.Colors.textSecondary)
+                .padding(.horizontal, Theme.Spacing.sm)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.sm)
+                        .fill(Theme.Colors.surfaceContainerLow)
+                )
+        }
     }
 }
 
@@ -273,74 +546,146 @@ private struct ShortcutsSettingsTab: View {
 private struct PromptsSettingsTab: View {
     @ObservedObject private var settings = SettingsStore.shared
     @State private var selectedPromptID: UUID?
+    @State private var hoveredPromptID: UUID?
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case name
+        case instructions
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                // Prompt list
-                VStack(spacing: 0) {
-                    List(selection: $selectedPromptID) {
-                        ForEach(settings.customPrompts) { prompt in
-                            Text(prompt.name.isEmpty ? "Untitled" : prompt.name)
-                                .tag(prompt.id)
-                        }
-                    }
-                    .listStyle(.bordered)
+        HStack(spacing: 0) {
+            promptList
+                .frame(width: 210)
 
-                    HStack(spacing: 1) {
-                        Button(action: addPrompt) {
-                            Image(systemName: "plus")
-                        }
-                        .buttonStyle(.borderless)
+            Rectangle()
+                .fill(Theme.Colors.cardBorder)
+                .frame(width: 1)
 
-                        Button(action: removeSelectedPrompt) {
-                            Image(systemName: "minus")
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(selectedPromptID == nil)
+            editor
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .onAppear {
+            if selectedPromptID == nil {
+                selectedPromptID = settings.customPrompts.first?.id
+            }
+        }
+    }
 
-                        Spacer()
-                    }
-                    .padding(6)
+    private var promptList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                PageTitle(text: "Prompts")
+                Spacer()
+                Button(action: addPrompt) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.Colors.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
-                .frame(width: 160)
+                .buttonStyle(.plain)
+                .help("Add prompt")
+            }
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.top, Theme.Spacing.xl)
+            .padding(.bottom, Theme.Spacing.md)
 
-                Divider()
+            if settings.customPrompts.isEmpty {
+                Text("No prompts yet")
+                    .font(Theme.Typography.body(12))
+                    .foregroundColor(Theme.Colors.textTertiary)
+                    .padding(.horizontal, Theme.Spacing.lg)
+            }
 
-                // Prompt editor
-                if let selectedID = selectedPromptID,
-                   let index = settings.customPrompts.firstIndex(where: { $0.id == selectedID }) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Prompt Name", text: $settings.customPrompts[index].name)
-                            .textFieldStyle(.roundedBorder)
-
-                        Text("Prompt Instructions")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        TextEditor(text: $settings.customPrompts[index].prompt)
-                            .font(.body)
-                            .border(Color.secondary.opacity(0.3))
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(settings.customPrompts) { prompt in
+                        promptRow(prompt)
                     }
-                    .padding()
-                } else {
-                    VStack {
-                        Spacer()
-                        Text("Select a prompt or add a new one")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, Theme.Spacing.sm)
+            }
+        }
+    }
+
+    private func promptRow(_ prompt: CustomPrompt) -> some View {
+        let isSelected = selectedPromptID == prompt.id
+        return Button {
+            selectedPromptID = prompt.id
+        } label: {
+            HStack(spacing: Theme.Spacing.sm) {
+                Image(systemName: PromptIcon.symbol(for: prompt.name))
+                    .font(.system(size: 12))
+                    .foregroundColor(isSelected ? Theme.Colors.accent : Theme.Colors.textTertiary)
+                    .frame(width: 16)
+                Text(prompt.name.isEmpty ? "Untitled" : prompt.name)
+                    .font(Theme.Typography.body())
+                    .foregroundColor(prompt.name.isEmpty ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, Theme.Spacing.sm)
+            .padding(.vertical, Theme.Spacing.sm)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.sm)
+                    .fill(isSelected
+                        ? Theme.Colors.accentContainer
+                        : hoveredPromptID == prompt.id ? Theme.Colors.surfaceContainerLow : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hoveredPromptID = $0 ? prompt.id : (hoveredPromptID == prompt.id ? nil : hoveredPromptID) }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        if let selectedID = selectedPromptID,
+           let index = settings.customPrompts.firstIndex(where: { $0.id == selectedID }) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                SectionHeader(text: "NAME")
+                TextField("e.g. Fix my English", text: $settings.customPrompts[index].name)
+                    .textFieldStyle(.plain)
+                    .font(Theme.Typography.body())
+                    .foregroundColor(Theme.Colors.textPrimary)
+                    .focused($focusedField, equals: .name)
+                    .padding(.horizontal, Theme.Spacing.sm + 2)
+                    .padding(.vertical, Theme.Spacing.sm)
+                    .trough(focused: focusedField == .name)
+
+                SectionHeader(text: "INSTRUCTIONS")
+                TextEditor(text: $settings.customPrompts[index].prompt)
+                    .font(Theme.Typography.body())
+                    .foregroundColor(Theme.Colors.textPrimary)
+                    .scrollContentBackground(.hidden)
+                    .focused($focusedField, equals: .instructions)
+                    .padding(Theme.Spacing.sm)
+                    .frame(maxHeight: .infinity)
+                    .trough(focused: focusedField == .instructions)
+
+                HStack {
+                    Text("Sent as the instruction, after inlina's rules for returning only the transformed text.")
+                        .font(Theme.Typography.caption(11))
+                        .foregroundColor(Theme.Colors.textSecondary)
+                    Spacer()
+                    Button("Delete") { removePrompt(selectedID) }
+                        .buttonStyle(.plain)
+                        .font(Theme.Typography.label())
+                        .foregroundColor(Theme.Colors.error)
                 }
             }
-            .frame(maxHeight: .infinity)
-
-            Divider()
-
-            Text("Custom prompts appear as additional actions in the inlina panel. The prompt text is sent as the system instruction to the AI.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(10)
+            .padding(Theme.Spacing.xl)
+        } else {
+            VStack(spacing: Theme.Spacing.md) {
+                Text("Select a prompt or add a new one")
+                    .font(Theme.Typography.body(12))
+                    .foregroundColor(Theme.Colors.textTertiary)
+                Button("Add prompt", action: addPrompt)
+                    .buttonStyle(OutlineButtonStyle())
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -348,12 +693,14 @@ private struct PromptsSettingsTab: View {
         let newPrompt = CustomPrompt(name: "", prompt: "")
         settings.customPrompts.append(newPrompt)
         selectedPromptID = newPrompt.id
+        focusedField = .name
     }
 
-    private func removeSelectedPrompt() {
-        guard let selectedID = selectedPromptID else { return }
-        settings.customPrompts.removeAll { $0.id == selectedID }
-        selectedPromptID = settings.customPrompts.last?.id
+    private func removePrompt(_ id: UUID) {
+        guard let index = settings.customPrompts.firstIndex(where: { $0.id == id }) else { return }
+        settings.customPrompts.remove(at: index)
+        let next = min(index, settings.customPrompts.count - 1)
+        selectedPromptID = settings.customPrompts.indices.contains(next) ? settings.customPrompts[next].id : nil
     }
 }
 
@@ -361,32 +708,27 @@ private struct PromptsSettingsTab: View {
 
 private struct AboutSettingsTab: View {
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Theme.Spacing.md) {
             Spacer()
-
             Image(systemName: "sparkles")
-                .font(.system(size: 48))
-                .foregroundStyle(.blue)
-
+                .font(.system(size: 36, weight: .light))
+                .foregroundColor(Theme.Colors.accent)
             Text("inlina")
-                .font(.largeTitle)
-                .fontWeight(.bold)
-
-            Text("Version 1.0.0 Beta")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            Text("Intelligent AI assistance, right where you type.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Link("Visit Website", destination: URL(string: "https://inlina.app")!)
-                .padding(.top, 4)
-
+                .font(.system(size: 28, design: .rounded).weight(.light))
+                .tracking(1)
+                .foregroundColor(Theme.Colors.textPrimary)
+            Text("v\(AppInfo.version)")
+                .font(Theme.Typography.mono(11))
+                .foregroundColor(Theme.Colors.textTertiary)
+            Text("AI text transforms, right where you type.")
+                .font(Theme.Typography.body())
+                .foregroundColor(Theme.Colors.textSecondary)
             Spacer()
+            Text("Design tokens adapted from InDraft (MIT).")
+                .font(Theme.Typography.caption(10))
+                .foregroundColor(Theme.Colors.textTertiary)
+                .padding(.bottom, Theme.Spacing.lg)
         }
-        .frame(maxWidth: .infinity)
-        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

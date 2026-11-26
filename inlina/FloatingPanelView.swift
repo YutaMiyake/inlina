@@ -5,16 +5,27 @@ struct FloatingPanelView: View {
     let onResult: (String) -> Void
     let onDismiss: () -> Void
 
-    @State private var customPrompt: String = ""
+    @State private var query: String = ""
     @State private var sourceText: String
-    @State private var isLoading: Bool = false
+    @State private var isLoading = false
     @State private var result: String?
     @State private var errorMessage: String?
-    @State private var selectedAction: AIAction?
-    @FocusState private var isInputFocused: Bool
-    @FocusState private var isSourceFocused: Bool
+    @State private var runningPrompt: CustomPrompt?
+    @State private var highlighted = 0
+    @State private var hovered: CustomPrompt.ID?
+    @State private var showsChanges = true
+    @FocusState private var focus: Field?
     @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.openSettings) private var openSettings
+
+    private enum Field {
+        case source
+        case search
+    }
+
+    private static let width: CGFloat = 520
+    private static let rowHeight: CGFloat = 34
+    private static let maxVisibleRows = 7
 
     init(selectedText: String?, onResult: @escaping (String) -> Void, onDismiss: @escaping () -> Void) {
         self.selectedText = selectedText
@@ -23,339 +34,386 @@ struct FloatingPanelView: View {
         _sourceText = State(initialValue: selectedText ?? "")
     }
 
-    private let brandGradient = LinearGradient(
-        colors: [Color(hex: 0x667EEA), Color(hex: 0x764BA2)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
     var body: some View {
-        ZStack {
-            VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
-                .ignoresSafeArea()
+        VStack(spacing: 0) {
+            header
 
-            Color.black.opacity(0.45)
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Header with selected text
-                headerSection
-
-                Divider()
-                    .opacity(0.3)
-
-                if let result = result {
+            Group {
+                if let result {
                     resultSection(result)
                 } else if isLoading {
                     loadingSection
                 } else {
-                    actionGridSection
+                    composeSection
                 }
             }
-            .padding(.top, 8)
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.bottom, Theme.Spacing.lg)
         }
-        .frame(width: 520, height: 380)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(width: Self.width)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.Colors.background)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                .strokeBorder(Theme.Colors.cardBorder, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
         .onExitCommand { onDismiss() }
     }
 
     // MARK: - Header
 
-    private var headerSection: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Button {
-                    openSettingsWindow()
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Open Settings")
+    private var header: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            Text("inlina")
+                .font(Theme.Typography.brand(14))
+                .tracking(0.5)
+                .foregroundColor(Theme.Colors.textPrimary)
 
-                Image(systemName: "text.quote")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
+            Spacer()
 
-                Spacer()
-
-                Button {
-                    onDismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            // Editable source text (pre-filled with the captured selection)
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $sourceText)
-                    .font(.system(size: 12))
-                    .focused($isSourceFocused)
-                    .scrollContentBackground(.hidden)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
-
-                if sourceText.isEmpty {
-                    Text("Type or paste the text to process...")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .allowsHitTesting(false)
-                }
-            }
-            .frame(height: 56)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-            )
+            iconButton("gearshape", help: "Settings") { openSettingsWindow() }
+            iconButton("xmark", help: "Close (esc)") { onDismiss() }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.top, Theme.Spacing.md)
+        .padding(.bottom, Theme.Spacing.sm)
     }
 
-    // MARK: - Search
-
-    private var searchQuery: String {
-        var query = customPrompt
-        if query.hasPrefix("/") {
-            query = String(query.dropFirst())
+    private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Theme.Colors.textTertiary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
         }
-        return query.trimmingCharacters(in: .whitespaces).lowercased()
+        .buttonStyle(.plain)
+        .help(help)
     }
 
-    private var filteredPrompts: [CustomPrompt] {
-        let query = searchQuery
-        if query.isEmpty { return settings.customPrompts }
-        return settings.customPrompts.filter {
-            $0.name.lowercased().contains(query)
-        }
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.Typography.allCaps())
+            .tracking(1.2)
+            .foregroundColor(Theme.Colors.textTertiary)
     }
 
-    // MARK: - Action List
+    // MARK: - Compose
 
-    private var actionGridSection: some View {
-        VStack(spacing: 0) {
-            // Search field at top
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(brandGradient)
-                    .font(.system(size: 14))
-                    .frame(width: 20)
-
-                TextField("Search prompts...", text: $customPrompt)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .focused($isInputFocused)
-                    .onSubmit {
-                        handleSubmit()
-                    }
+    private var composeSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                sectionLabel("TEXT")
+                sourceEditor
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.primary.opacity(0.02))
 
-            Divider()
-                .opacity(0.3)
-
-            // Prompts grid
-            if !filteredPrompts.isEmpty {
-                ScrollView {
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
-                        spacing: 8
-                    ) {
-                        ForEach(filteredPrompts) { prompt in
-                            Button {
-                                performAction(.custom(prompt.prompt))
-                            } label: {
-                                VStack(spacing: 6) {
-                                    Image(systemName: "sparkles")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(brandGradient)
-
-                                    Text(prompt.name.isEmpty ? "Untitled" : prompt.name)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(Color.primary.opacity(0.05))
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 8)
-                }
-            } else if settings.customPrompts.isEmpty {
-                VStack(spacing: 12) {
-                    Spacer()
-
-                    Text("No custom prompts yet")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-
-                    Button {
-                        openSettingsWindow()
-                    } label: {
-                        Label("Add prompts in Settings", systemImage: "gearshape")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                VStack(spacing: 6) {
-                    Spacer()
-                    Text("No matching prompts")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                    Spacer()
-                }
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                sectionLabel("PROMPT")
+                searchField
+                promptList
             }
         }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                isSourceFocused = true
+                focus = sourceText.isEmpty ? .source : .search
             }
         }
+    }
+
+    private var sourceEditor: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $sourceText)
+                .font(Theme.Typography.body())
+                .foregroundColor(Theme.Colors.textPrimary)
+                .scrollContentBackground(.hidden)
+                .focused($focus, equals: .source)
+                .padding(.horizontal, Theme.Spacing.xs)
+                .padding(.vertical, Theme.Spacing.xs)
+
+            if sourceText.isEmpty {
+                Text("Type or paste the text to process")
+                    .font(Theme.Typography.body())
+                    .foregroundColor(Theme.Colors.textTertiary)
+                    .padding(.horizontal, Theme.Spacing.sm + 1)
+                    .padding(.vertical, Theme.Spacing.xs + 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(height: 76)
+        .trough(focused: focus == .source)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Theme.Colors.textTertiary)
+
+            TextField("Search prompts", text: $query)
+                .textFieldStyle(.plain)
+                .font(Theme.Typography.body())
+                .foregroundColor(Theme.Colors.textPrimary)
+                .focused($focus, equals: .search)
+                .onSubmit { runHighlighted() }
+                .onKeyPress(.downArrow) { moveHighlight(by: 1) }
+                .onKeyPress(.upArrow) { moveHighlight(by: -1) }
+                .onChange(of: query) { highlighted = 0 }
+        }
+        .padding(.horizontal, Theme.Spacing.md)
+        .padding(.vertical, Theme.Spacing.sm)
+        .trough(focused: focus == .search)
+    }
+
+    @ViewBuilder
+    private var promptList: some View {
+        if settings.customPrompts.isEmpty {
+            emptyState(message: "No prompts yet") {
+                Button("Add prompts in Settings") { openSettingsWindow() }
+                    .buttonStyle(OutlineButtonStyle())
+            }
+        } else if filteredPrompts.isEmpty {
+            emptyState(message: "No matching prompts") { EmptyView() }
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(Array(filteredPrompts.enumerated()), id: \.element.id) { index, prompt in
+                            promptRow(prompt, isHighlighted: index == highlighted)
+                                .id(prompt.id)
+                        }
+                    }
+                }
+                .frame(height: listHeight)
+                .onChange(of: highlighted) {
+                    if filteredPrompts.indices.contains(highlighted) {
+                        proxy.scrollTo(filteredPrompts[highlighted].id)
+                    }
+                }
+            }
+        }
+    }
+
+    private var listHeight: CGFloat {
+        let rows = min(filteredPrompts.count, Self.maxVisibleRows)
+        return CGFloat(rows) * Self.rowHeight + CGFloat(max(rows - 1, 0)) * 2
+    }
+
+    private func promptRow(_ prompt: CustomPrompt, isHighlighted: Bool) -> some View {
+        Button {
+            run(prompt)
+        } label: {
+            HStack(spacing: Theme.Spacing.md) {
+                Image(systemName: PromptIcon.symbol(for: prompt.name))
+                    .font(.system(size: 13))
+                    .foregroundColor(isHighlighted ? Theme.Colors.accent : Theme.Colors.textSecondary)
+                    .frame(width: 18)
+
+                Text(prompt.name.isEmpty ? "Untitled" : prompt.name)
+                    .font(Theme.Typography.body())
+                    .foregroundColor(Theme.Colors.textPrimary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                if isHighlighted {
+                    Text("↩")
+                        .font(Theme.Typography.mono())
+                        .foregroundColor(Theme.Colors.textTertiary)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.md)
+            .frame(height: Self.rowHeight)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                    .fill(rowBackground(prompt, isHighlighted: isHighlighted))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 ? prompt.id : (hovered == prompt.id ? nil : hovered) }
+    }
+
+    private func rowBackground(_ prompt: CustomPrompt, isHighlighted: Bool) -> Color {
+        if isHighlighted { return Theme.Colors.accentContainer }
+        if hovered == prompt.id { return Theme.Colors.surfaceContainerHigh }
+        return .clear
+    }
+
+    private func emptyState<Accessory: View>(message: String, @ViewBuilder accessory: () -> Accessory) -> some View {
+        VStack(spacing: Theme.Spacing.md) {
+            Text(message)
+                .font(Theme.Typography.body(12))
+                .foregroundColor(Theme.Colors.textTertiary)
+            accessory()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.Spacing.xl)
     }
 
     // MARK: - Loading
 
     private var loadingSection: some View {
-        VStack(spacing: 12) {
-            Spacer()
-
+        VStack(spacing: Theme.Spacing.md) {
             ProgressView()
-                .controlSize(.regular)
-                .scaleEffect(1.2)
-
-            Text("Processing...")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-
-            if let action = selectedAction {
-                Text(action.displayName)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-
-            Spacer()
+                .controlSize(.small)
+            Text(runningPrompt.map { "Running \($0.name)" } ?? "Running")
+                .font(Theme.Typography.body(12))
+                .foregroundColor(Theme.Colors.textSecondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.Spacing.xl * 2)
+        .transition(.opacity)
     }
 
     // MARK: - Result
 
     private func resultSection(_ text: String) -> some View {
-        VStack(spacing: 0) {
-            // Result label
-            HStack {
-                if let action = selectedAction {
-                    Label(action.displayName, systemImage: action.icon)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(brandGradient)
+        let segments = WordDiff.diff(sourceText, text)
+        let canShowChanges = Self.isEdit(segments)
+
+        return VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            HStack(spacing: Theme.Spacing.sm) {
+                sectionLabel("RESULT")
+                if let runningPrompt {
+                    Text(runningPrompt.name)
+                        .font(Theme.Typography.label())
+                        .foregroundColor(Theme.Colors.accent)
+                        .padding(.horizontal, Theme.Spacing.sm)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.Colors.accentContainer))
                 }
                 Spacer()
-
-                Button {
-                    resetState()
-                } label: {
-                    Image(systemName: "arrow.uturn.backward.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                if canShowChanges {
+                    viewToggle
                 }
-                .buttonStyle(.plain)
-                .help("Back to actions")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
 
-            // Scrollable result text
             ScrollView {
-                Text(text)
-                    .font(.system(size: 13))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                Group {
+                    if canShowChanges && showsChanges {
+                        Text(Self.attributedDiff(segments))
+                    } else {
+                        Text(text)
+                    }
+                }
+                .font(Theme.Typography.body())
+                .foregroundColor(Theme.Colors.textPrimary)
+                .lineSpacing(3)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.Spacing.md)
             }
+            .frame(minHeight: 60, maxHeight: 240)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                    .fill(Theme.Colors.cardBackground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                    .strokeBorder(Theme.Colors.cardBorder, lineWidth: 1)
+            )
 
-            Divider().opacity(0.3)
-
-            // Action buttons
-            HStack(spacing: 10) {
-                if let error = errorMessage {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .lineLimit(1)
+            HStack(spacing: Theme.Spacing.sm) {
+                if let errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .font(Theme.Typography.body(11))
+                        .foregroundColor(Theme.Colors.error)
+                        .lineLimit(2)
                 }
 
                 Spacer()
 
-                Button {
+                Button("Back") { resetState() }
+                    .buttonStyle(OutlineButtonStyle())
+
+                Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
-                } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
-                        .font(.system(size: 12, weight: .medium))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(OutlineButtonStyle())
 
-                Button {
-                    onResult(text)
-                } label: {
-                    Label("Replace", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 12, weight: .medium))
+                if errorMessage == nil {
+                    Button {
+                        onResult(text)
+                    } label: {
+                        HStack(spacing: Theme.Spacing.xs) {
+                            Text("Replace")
+                            Text("⌘↩").font(Theme.Typography.mono(10)).opacity(0.7)
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(.return, modifiers: .command)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Color(hex: 0x667EEA))
-                .controlSize(.small)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
         }
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
+        .transition(.opacity)
+    }
+
+    private var viewToggle: some View {
+        HStack(spacing: 2) {
+            toggleButton("Changes", isOn: showsChanges) { showsChanges = true }
+            toggleButton("Result", isOn: !showsChanges) { showsChanges = false }
+        }
+        .padding(2)
+        .background(Capsule().fill(Theme.Colors.surfaceContainerLow))
+    }
+
+    private func toggleButton(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.Typography.label())
+                .foregroundColor(isOn ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
+                .padding(.horizontal, Theme.Spacing.sm)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(isOn ? Theme.Colors.cardBackground : .clear))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A diff only reads well when most of the text survived; a translation is mostly removals and insertions.
+    static func isEdit(_ segments: [DiffSegment]) -> Bool {
+        let kept = segments.filter { $0.kind == .unchanged }.reduce(0) { $0 + $1.text.count }
+        let total = segments.reduce(0) { $0 + $1.text.count }
+        return total > 0 && kept < total && Double(kept) / Double(total) >= 0.4
+    }
+
+    private static func attributedDiff(_ segments: [DiffSegment]) -> AttributedString {
+        segments.reduce(into: AttributedString()) { output, segment in
+            var piece = AttributedString(segment.text)
+            switch segment.kind {
+            case .unchanged:
+                break
+            case .removed:
+                piece.foregroundColor = Theme.Colors.diffRemovedText
+                piece.strikethroughStyle = .single
+            case .inserted:
+                piece.foregroundColor = Theme.Colors.diffInsertedText
+                piece.backgroundColor = Theme.Colors.diffInsertedBg
+            }
+            output.append(piece)
+        }
     }
 
     // MARK: - Actions
 
-    private func handleSubmit() {
-        if let match = filteredPrompts.first {
-            performAction(.custom(match.prompt))
+    private var filteredPrompts: [CustomPrompt] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let needle = trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
+        guard !needle.isEmpty else { return settings.customPrompts }
+        return settings.customPrompts.filter { $0.name.lowercased().contains(needle) }
+    }
+
+    private func moveHighlight(by delta: Int) -> KeyPress.Result {
+        guard !filteredPrompts.isEmpty else { return .ignored }
+        highlighted = min(max(highlighted + delta, 0), filteredPrompts.count - 1)
+        return .handled
+    }
+
+    private func runHighlighted() {
+        if filteredPrompts.indices.contains(highlighted) {
+            run(filteredPrompts[highlighted])
         }
     }
 
@@ -366,31 +424,32 @@ struct FloatingPanelView: View {
         openSettings()
     }
 
-    private func performAction(_ action: AIAction) {
+    private func run(_ prompt: CustomPrompt) {
         let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            errorMessage = "No text to process"
+            focus = .source
             return
         }
 
-        withAnimation(.easeInOut(duration: 0.25)) {
-            selectedAction = action
+        withAnimation(Theme.Motion.standard) {
+            runningPrompt = prompt
             isLoading = true
             errorMessage = nil
             result = nil
+            showsChanges = true
         }
 
         Task {
             do {
-                let output = try await AIService.shared.process(text: text, action: action)
-                withAnimation(.easeInOut(duration: 0.25)) {
+                let output = try await AIService.shared.process(text: text, action: .custom(prompt.prompt))
+                withAnimation(Theme.Motion.standard) {
                     result = output
                     isLoading = false
                 }
             } catch {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(Theme.Motion.standard) {
                     errorMessage = error.localizedDescription
-                    result = "Error: \(error.localizedDescription)"
+                    result = ""
                     isLoading = false
                 }
             }
@@ -398,27 +457,12 @@ struct FloatingPanelView: View {
     }
 
     private func resetState() {
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withAnimation(Theme.Motion.standard) {
             result = nil
             errorMessage = nil
-            selectedAction = nil
+            runningPrompt = nil
             isLoading = false
         }
-    }
-}
-
-// MARK: - Action Button
-
-// MARK: - Color Hex Extension
-
-extension Color {
-    init(hex: UInt, opacity: Double = 1.0) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0,
-            opacity: opacity
-        )
+        focus = .search
     }
 }

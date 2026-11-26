@@ -29,15 +29,21 @@ if [ -f "AppIcon.icns" ]; then
 fi
 
 # Copy KeyboardShortcuts bundle resources if they exist
-RESOURCE_BUNDLE=$(find "${BUILD_DIR}" -name "KeyboardShortcuts_KeyboardShortcuts.bundle" -type d 2>/dev/null | head -1)
+RESOURCE_BUNDLE=$(find -H "${BUILD_DIR}" -name "KeyboardShortcuts_KeyboardShortcuts.bundle" -type d 2>/dev/null | head -1)
 if [ -n "${RESOURCE_BUNDLE}" ]; then
     cp -R "${RESOURCE_BUNDLE}" "${RESOURCES}/"
     echo "Copied KeyboardShortcuts resource bundle"
 fi
 
-# Sign with entitlements (ad-hoc for local use)
-echo "Signing app bundle..."
-codesign --force --deep --sign - --entitlements Entitlements.plist "${APP_BUNDLE}"
+SIGN_IDENTITY="inlina Local Signing"
+if security find-certificate -c "${SIGN_IDENTITY}" >/dev/null 2>&1; then
+    echo "Signing app bundle with '${SIGN_IDENTITY}'..."
+else
+    echo "WARNING: '${SIGN_IDENTITY}' not found; signing ad-hoc. Accessibility must be re-granted after every build."
+    echo "         Run scripts/make-signing-cert.sh once to fix this."
+    SIGN_IDENTITY="-"
+fi
+codesign --force --deep --sign "${SIGN_IDENTITY}" --entitlements Entitlements.plist "${APP_BUNDLE}"
 
 echo ""
 echo "Done! ${APP_BUNDLE} created."
