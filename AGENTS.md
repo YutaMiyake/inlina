@@ -63,3 +63,26 @@ open /Applications/inlina.app
   `NSApp.setActivationPolicy(.regular)` → `activate` の順(MenuBarView と同じパターン)。
 - 自由入力(検索欄の入力文を直接指示として実行)は廃止 → 復活 → 再廃止(いずれも 2026-08-04)。
   検索欄は prompts 検索のみ。復活させる時は `handleSubmit` に直接指示の分岐を戻す。
+
+## Raycast 版(`raycast/`)
+
+同じ「選択テキスト → prompt を選ぶ → 結果を貼る」を Raycast 拡張(TypeScript + React)で作ったもの。
+Raycast の画面は標準部品(List / Detail / Form)しか使えず、位置や配色は変えられない。
+
+```sh
+cd raycast
+npm install
+npm test            # node --test(src/lib の純粋な関数だけ)
+npx ray develop     # Raycast に開発版として読み込む。止めても拡張は Raycast に残る
+```
+
+- 共通の system prompt は `raycast/src/lib/transform.ts` の `BASE_SYSTEM_PROMPT` と
+  `inlina/AIService.swift` の `baseSystemPrompt`。**変える時は両方そろえる**。
+- prompt は Raycast の LocalStorage に別に持つ。初回起動時だけ inlina の UserDefaults
+  (`inlina_customPrompts`)を `plutil` で読んで取り込む。以後は各自で編集され、同期しない。
+- コマンドは2つ。`inlina`(prompt を選んで変換)と `添削`(英語・日本語を言語そのままで直し、修正ごとに日本語で理由を出す)。
+  添削の system prompt は `src/lib/proofread.ts`。共通の `BASE_SYSTEM_PROMPT` とは別物で、JSON を返させる。
+- 変換結果は LocalStorage の `history` に裏で残す(最新 1000 件・Replace したかの印付き・添削は修正内容も)。見る画面はまだ無い。
+- 開発モードは React の effect が2回走る。2回目の `getSelectedText()` は Raycast が前面に出た後なので失敗する。
+  1回目で取れた値を2回目の失敗で上書きしない(2026-11-26、選択テキストが一瞬出て消える不具合の原因)。
+- `src/lib` の中の import は拡張子 `.ts` 付き。node の型除去でテストから直接読むため。

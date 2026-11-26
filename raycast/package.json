@@ -1,0 +1,72 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "inlina",
+  "title": "inlina",
+  "description": "Transform the selected text with your own prompts and paste the result back.",
+  "icon": "extension-icon.png",
+  "author": "yutamiyake",
+  "categories": ["Productivity"],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "transform",
+      "title": "inlina",
+      "subtitle": "Transform Selection",
+      "description": "Pick a prompt for the selected text and paste the result back.",
+      "mode": "view"
+    },
+    {
+      "name": "proofread",
+      "title": "添削",
+      "subtitle": "inlina",
+      "description": "Proofread the selected English or Japanese and explain each fix in Japanese.",
+      "keywords": ["proofread", "correct", "grammar", "校正"],
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "baseURL",
+      "title": "Base URL",
+      "description": "OpenAI-compatible endpoint, e.g. your LiteLLM proxy ending in /v1.",
+      "type": "textfield",
+      "required": true,
+      "placeholder": "https://litellm.example.com/v1"
+    },
+    {
+      "name": "apiKey",
+      "title": "API Key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "name": "model",
+      "title": "Model",
+      "type": "textfield",
+      "required": true,
+      "default": "gpt-4o"
+    },
+    {
+      "name": "saveHistory",
+      "title": "History",
+      "label": "Keep a log of transforms on this Mac",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "1.104.25"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.17",
+    "@types/react": "19.0.10",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "test": "node --test test/",
+    "typecheck": "tsc --noEmit"
+  }
+}
