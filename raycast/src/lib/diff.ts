@@ -1,3 +1,5 @@
+import { escape } from "./markdown.ts";
+
 export type SegmentKind = "unchanged" | "inserted" | "removed";
 
 export interface Segment {
@@ -74,15 +76,11 @@ export function diff(original: string, revised: string): Segment[] {
 export function toMarkdown(segments: Segment[]): string {
   return segments
     .map(({ kind, text }) => {
-      if (kind === "unchanged") return escapeMarkdown(text);
+      if (kind === "unchanged") return escape(text);
       const [, lead, core, trail] = /^(\s*)([\s\S]*?)(\s*)$/u.exec(text) ?? ["", "", text, ""];
       if (!core) return text;
-      const body = escapeMarkdown(core);
+      const body = escape(core);
       return lead + (kind === "removed" ? `~~${body}~~` : `**${body}**`) + trail;
     })
     .join("");
-}
-
-function escapeMarkdown(text: string): string {
-  return text.replace(/([\\`*_~[\]#|<>])/gu, "\\$1");
 }

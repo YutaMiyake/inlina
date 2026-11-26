@@ -1,6 +1,7 @@
 import { Action, ActionPanel, Detail, Icon, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
 import { diff, toMarkdown } from "../lib/diff.ts";
+import { inline, paragraph, quote } from "../lib/markdown.ts";
 import { recordReplaced, recordTransform } from "../lib/history.ts";
 import { chat } from "../lib/llm.ts";
 import { preferences } from "../lib/preferences.ts";
@@ -37,14 +38,14 @@ export function TransformResultView({ text, prompt }: { text: string; prompt: Pr
   }, [text, prompt.prompt, attempt]);
 
   if (state.phase === "running") {
-    return <Detail isLoading navigationTitle={prompt.name} markdown={`Running **${prompt.name}**…\n\n${quote(text)}`} />;
+    return <Detail isLoading navigationTitle={prompt.name} markdown={`Running **${inline(prompt.name)}**…\n\n${quote(text)}`} />;
   }
 
   if (state.phase === "failed") {
     return (
       <Detail
         navigationTitle={prompt.name}
-        markdown={`## ${prompt.name} failed\n\n${state.message}`}
+        markdown={`## ${inline(prompt.name)} failed\n\n${paragraph(state.message)}`}
         actions={
           <ActionPanel>
             <Action title="Try Again" icon={Icon.ArrowClockwise} onAction={() => setAttempt((n) => n + 1)} />
@@ -59,7 +60,7 @@ export function TransformResultView({ text, prompt }: { text: string; prompt: Pr
   const markdown =
     canShowChanges && showsChanges
       ? `## Changes\n\n${toMarkdown(segments)}\n\n## Result\n\n${quote(state.output)}`
-      : `## Result\n\n${state.output}`;
+      : `## Result\n\n${paragraph(state.output)}`;
 
   return (
     <Detail
@@ -100,11 +101,4 @@ export function TransformResultView({ text, prompt }: { text: string; prompt: Pr
       }
     />
   );
-}
-
-function quote(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n");
 }

@@ -1,6 +1,7 @@
 import { Action, ActionPanel, Color, Icon, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
 import { diff, toMarkdown } from "../lib/diff.ts";
+import { inline, paragraph, quote } from "../lib/markdown.ts";
 import { recordReplaced, recordTransform } from "../lib/history.ts";
 import { chat } from "../lib/llm.ts";
 import { preferences } from "../lib/preferences.ts";
@@ -78,7 +79,7 @@ export function ProofreadView({ text }: { text: string }) {
           icon={state.phase === "running" ? Icon.Hourglass : { source: Icon.XMarkCircle, tintColor: Color.Red }}
           detail={
             <List.Item.Detail
-              markdown={state.phase === "running" ? quote(text) : `${state.message}\n\n拡張の設定で Base URL・API key・Model を確認してください。`}
+              markdown={state.phase === "running" ? quote(text) : `${paragraph(state.message)}\n\n拡張の設定で Base URL・API key・Model を確認してください。`}
             />
           }
           actions={state.phase === "failed" ? <ActionPanel>{retry}</ActionPanel> : undefined}
@@ -139,7 +140,7 @@ function overviewMarkdown(text: string, result: Proofread): string {
 
 function fixMarkdown(text: string, corrected: string, fix: Fix): string {
   const lines = [`## ~~${inline(fix.original)}~~ → **${inline(fix.revised)}**`, "", `_${CATEGORY_LABELS[fix.category]}_`];
-  if (fix.explanation) lines.push("", fix.explanation);
+  if (fix.explanation) lines.push("", paragraph(fix.explanation));
   const before = contextAround(text, fix.original);
   const after = contextAround(corrected, fix.revised);
   if (before || after) {
@@ -148,15 +149,4 @@ function fixMarkdown(text: string, corrected: string, fix: Fix): string {
     if (after) lines.push("**添削後**", "", quote(after));
   }
   return lines.join("\n");
-}
-
-function quote(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n");
-}
-
-function inline(text: string): string {
-  return (text || " ").replace(/([\\`*_~[\]])/gu, "\\$1").replace(/\n/gu, " ");
 }

@@ -18,6 +18,7 @@ import { TransformResultView } from "./components/TransformResultView.tsx";
 import { iconFor } from "./lib/icons.ts";
 import { loadPrompts, readInlinaPrompts, savePrompts } from "./lib/prompts.ts";
 import { mergePrompts, type Prompt } from "./lib/transform.ts";
+import { inline, paragraph } from "./lib/markdown.ts";
 import { useSelection } from "./lib/useSelection.ts";
 
 export default function Command() {
@@ -66,7 +67,7 @@ export default function Command() {
 
   const source = text ?? "";
   const hasText = source.trim().length > 0;
-  const textMarkdown = hasText ? `#### Text\n\n${source}` : noTextMarkdown(selectionError);
+  const textMarkdown = hasText ? `#### Text\n\n${paragraph(source)}` : noTextMarkdown(selectionError);
 
   const sharedActions = (
     <>
@@ -174,7 +175,7 @@ function seconds(ms: number): string {
 
 function noTextMarkdown(error: string | undefined): string {
   const lines = ["#### No text received", ""];
-  if (error) lines.push(`Raycast could not read the selection: \`${error}\``, "");
+  if (error) lines.push(`Raycast could not read the selection: ${inline(error)}`, "");
   lines.push(
     "- **⌘⇧V** uses the clipboard instead: copy the text with ⌘C first.",
     "- **⌘E** lets you type or paste it.",
