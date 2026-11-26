@@ -38,7 +38,7 @@ struct SettingsView: View {
         }
         .frame(width: 720, height: 520)
         .background(Theme.Colors.background)
-        .windowBackground(Theme.Colors.background)
+        .background(WindowChromeFixer())
         .onDisappear {
             NSApp.setActivationPolicy(.accessory)
         }
@@ -123,15 +123,20 @@ struct SettingsView: View {
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func windowBackground(_ color: Color) -> some View {
-        if #available(macOS 15.0, *) {
-            containerBackground(color, for: .window)
-        } else {
-            self
+/// SwiftUI gives the Settings window a full-size content view, which puts the sidebar over the traffic lights.
+private struct WindowChromeFixer: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.styleMask.remove(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor(Theme.Colors.background)
         }
+        return view
     }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 private enum AppInfo {
